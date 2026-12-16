@@ -134,6 +134,8 @@ class ACInfinityController:
                 return "UIS Controller Outlet AI (AC-ADA4)"
             case ControllerType.UIS_OUTLET_AI_PLUS:
                 return "UIS Controller Outlet AI+ (AC-ADA8)"
+            case ControllerType.STANDALONE_FAN_TWT6:
+                return "Through-Wall Fan 6-in (AC-TWT6)"
             case _:
                 return f"UIS Controller Type {device_type}"
 

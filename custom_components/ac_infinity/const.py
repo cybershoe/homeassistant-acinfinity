@@ -101,6 +101,7 @@ class ControllerType:
     UIS_89_AI_PLUS = 20
     UIS_OUTLET_AI = 21
     UIS_OUTLET_AI_PLUS = 22
+    STANDALONE_FAN_TWT6 = 33
 
 
 AI_CONTROLLER_TYPES = frozenset({
