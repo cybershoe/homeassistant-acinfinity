@@ -286,6 +286,32 @@ class TestACInfinityClient:
         with pytest.raises(ACInfinityClientCannotConnect):
             await client.update_device_controls(DEVICE_ID, 1, {DeviceControlKey.ON_SPEED: 5})
 
+    async def test_twt6_speed_sends_only_speak_and_device_identifiers(self):
+        client = ACInfinityClient(HOST, EMAIL, PASSWORD)
+        client._user_id = USER_ID
+        try:
+            with aioresponses() as mocked:
+                mocked.post(
+                    re.compile(rf"{HOST}{API_URL_ADD_DEV_MODE}\?.*"),
+                    status=200,
+                    payload=UPDATE_SUCCESS_PAYLOAD,
+                )
+                await client.update_twt6_speed(DEVICE_ID, 7)
+                method, url = next(iter(mocked.requests))
+                assert method == "POST"
+                assert dict(parse_qsl(url.raw_query_string)) == {
+                    DeviceControlKey.DEV_ID: str(DEVICE_ID),
+                    DeviceControlKey.EXTERNAL_PORT: "0",
+                    DeviceControlKey.SPEAK: "7",
+                }
+        finally:
+            await client.close()
+
+    async def test_twt6_speed_requires_login(self):
+        client = ACInfinityClient(HOST, EMAIL, PASSWORD)
+        with pytest.raises(ACInfinityClientCannotConnect):
+            await client.update_twt6_speed(DEVICE_ID, 7)
+
     @pytest.mark.parametrize("port", [0, 1, 2, 3, 4])
     async def test_get_device_settings_returns_settings(self, port: int):
         """When logged in, get controller settings should return the current settings"""

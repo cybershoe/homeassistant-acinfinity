@@ -1,5 +1,6 @@
 import logging
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from homeassistant.components.number import (
@@ -22,13 +23,15 @@ from custom_components.ac_infinity.const import (
     AtType,
     DOMAIN,
     AdvancedSettingsKey,
+    ControllerPropertyKey,
+    ControllerType,
     DeviceControlKey,
     MdiIcon,
 )
 from custom_components.ac_infinity.core import (
+    ACInfinityBaseMixin,
     ACInfinityController,
     ACInfinityControllerEntity,
-    ACInfinityControllerReadWriteMixin,
     ACInfinityDeviceCoordinator,
     ACInfinityDeviceListCoordinator,
     ACInfinityEntities,
@@ -57,11 +60,15 @@ class ACInfinityNumberEntityDescription(NumberEntityDescription):
     native_unit_of_measurement: str | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ACInfinityControllerNumberEntityDescription(
-    ACInfinityNumberEntityDescription, ACInfinityControllerReadWriteMixin[float]
+    ACInfinityNumberEntityDescription, ACInfinityBaseMixin
 ):
     """Describes ACInfinity Number Controller Entities."""
+
+    suitable_fn: Callable[[ACInfinityEntity, ACInfinityController], bool]
+    get_value_fn: Callable[[ACInfinityEntity, ACInfinityController], float | None]
+    set_value_fn: Callable[[ACInfinityEntity, ACInfinityController, float], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,26 @@ def __suitable_fn_controller_setting_default(
     return not controller.is_ai_controller and entity.service.get_controller_setting_exists(
         controller.controller_id, entity.data_key
     )
+
+def __suitable_fn_twt6_speed(entity: ACInfinityEntity, controller: ACInfinityController):
+    return (
+        entity.service.get_controller_property(controller.controller_id, ControllerPropertyKey.DEVICE_TYPE)
+        == ControllerType.STANDALONE_FAN_TWT6
+        and entity.service.get_device_control_exists(controller.controller_id, 0, DeviceControlKey.SPEAK)
+    )
+
+def __get_value_fn_twt6_speed(entity: ACInfinityEntity, controller: ACInfinityController):
+    value = entity.service.get_device_control(controller.controller_id, 0, DeviceControlKey.SPEAK)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value in range(1, 11) else None
+
+async def __set_value_fn_twt6_speed(
+    entity: ACInfinityEntity, controller: ACInfinityController, value: float
+):
+    if value not in range(1, 11):
+        raise ValueError("TWT6 speed must be an integer from 1 to 10")
+    await entity.service.update_twt6_speed(controller, int(value))
+    if entity.device_coordinator is not None:
+        await entity.device_coordinator.async_request_refresh()
 
 
 def __suitable_fn_device_control_default(entity: ACInfinityEntity, device: ACInfinityDevice):
@@ -527,6 +554,19 @@ def __set_value_fn_dynamic_buffer_temp(
 
 
 CONTROLLER_DESCRIPTIONS: list[ACInfinityControllerNumberEntityDescription] = [
+    ACInfinityControllerNumberEntityDescription(
+        key=DeviceControlKey.SPEAK,
+        mode=NumberMode.AUTO,
+        native_min_value=1,
+        native_max_value=10,
+        native_step=1,
+        icon=MdiIcon.KNOB,
+        translation_key="fan_speed",
+        enabled_fn=enabled_fn_setting,
+        suitable_fn=__suitable_fn_twt6_speed,
+        get_value_fn=__get_value_fn_twt6_speed,
+        set_value_fn=__set_value_fn_twt6_speed,
+    ),
     ACInfinityControllerNumberEntityDescription(
         # F - native value +-20
         key=AdvancedSettingsKey.CALIBRATE_TEMP,

@@ -25,6 +25,11 @@ This integration is compatible with the following UIS Controllers
 
 This integration requires the controller be connected to Wi-fi, and thus is not compatible with bluetooth only devices such as Controller 67 or the base model of Controller 69, as they do not sync directly to the UIS Cloud
 
+The standalone AC-TWT6 has an experimental Fan Speed number control (1–10).
+Enable **Sensors and Settings** for the controller to expose it. The control
+attempts to update only the reported `speak` field; whether the cloud accepts
+this command and preserves power and operating mode on the device is unverified.
+
 # Installation
 
 ## HACS

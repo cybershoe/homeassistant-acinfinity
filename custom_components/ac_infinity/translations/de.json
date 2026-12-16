@@ -59,6 +59,9 @@
       }
     },
     "number": {
+      "fan_speed": {
+        "name": "Lüftergeschwindigkeit"
+      },
       "on_power": {
         "name": "Einschaltleistung"
       },
