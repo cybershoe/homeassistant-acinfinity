@@ -130,6 +130,17 @@ class ACInfinityClient:
         updated = self.__transfer_values(device_control_keys, key_values, existing_values)
         _ = await self.__post(f"{API_URL_ADD_DEV_MODE}?{urlencode(updated)}", None, headers)
 
+    async def update_twt6_speed(self, controller_id: str | int, speed: int):
+        """Send an experimental standalone fan speed update."""
+        self.__ensure_logged_in()
+        headers = self.__create_headers(use_auth_token=True)
+        params = {
+            DeviceControlKey.DEV_ID: controller_id,
+            DeviceControlKey.EXTERNAL_PORT: 0,
+            DeviceControlKey.SPEAK: speed,
+        }
+        await self.__post(f"{API_URL_ADD_DEV_MODE}?{urlencode(params)}", None, headers)
+
     async def update_device_settings(
         self, controller_id: str | int, device_port: int, device_name: str, key_values: dict[str, int]
     ):

@@ -8,7 +8,11 @@ from pytest_mock import MockFixture
 from custom_components.ac_infinity.const import (
     DOMAIN,
     AdvancedSettingsKey,
+    ConfigurationKey,
+    ControllerPropertyKey,
+    ControllerType,
     DeviceControlKey,
+    EntityConfigValue,
 )
 from custom_components.ac_infinity.number import (
     ACInfinityControllerNumberEntity,
@@ -31,6 +35,75 @@ def setup(mocker: MockFixture):
 
 @pytest.mark.asyncio
 class TestNumbers:
+    @staticmethod
+    def setup_twt6(test_objects: ACTestObjects):
+        properties = test_objects.service.data.controller_properties[str(DEVICE_ID)]
+        properties[ControllerPropertyKey.DEVICE_TYPE] = ControllerType.STANDALONE_FAN_TWT6
+        properties[ControllerPropertyKey.DEVICE_INFO][ControllerPropertyKey.PORTS] = []
+        test_objects.service.data.device_controls[(str(DEVICE_ID), 0)] = {
+            DeviceControlKey.SPEAK: 7,
+            DeviceControlKey.DEV_SETTING: {},
+        }
+
+    async def test_twt6_speed_created_without_ports(self, setup):
+        self.setup_twt6(setup)
+        entity = await execute_and_get_controller_entity(
+            setup, async_setup_entry, DeviceControlKey.SPEAK
+        )
+        assert entity.native_value == 7
+        assert entity.entity_description.native_min_value == 1
+        assert entity.entity_description.native_max_value == 10
+        assert entity.entity_description.native_step == 1
+
+    @pytest.mark.parametrize("value,expected", [(1, 1), (10, 10), (0, None), (None, None), (11, None)])
+    async def test_twt6_speed_reads_current_value(self, setup, value, expected):
+        self.setup_twt6(setup)
+        entity = await execute_and_get_controller_entity(
+            setup, async_setup_entry, DeviceControlKey.SPEAK
+        )
+        setup.service.data.device_controls[(str(DEVICE_ID), 0)][DeviceControlKey.SPEAK] = value
+        assert entity.native_value == expected
+
+    @pytest.mark.parametrize("value", [1, 7, 10])
+    async def test_twt6_speed_write(self, setup, mocker, value):
+        self.setup_twt6(setup)
+        update = mocker.patch.object(setup.service, "update_twt6_speed")
+        entity = await execute_and_get_controller_entity(
+            setup, async_setup_entry, DeviceControlKey.SPEAK
+        )
+        await entity.async_set_native_value(value)
+        update.assert_awaited_once_with(entity.controller, value)
+        setup.refresh_mock.assert_awaited_once()
+        assert entity.native_value == 7
+
+    @pytest.mark.parametrize("value", [0, 11, 1.5])
+    async def test_twt6_speed_rejects_invalid_writes(self, setup, mocker, value):
+        self.setup_twt6(setup)
+        update = mocker.patch.object(setup.service, "update_twt6_speed")
+        entity = await execute_and_get_controller_entity(
+            setup, async_setup_entry, DeviceControlKey.SPEAK
+        )
+        with pytest.raises(ValueError):
+            await entity.async_set_native_value(value)
+        update.assert_not_awaited()
+
+    @pytest.mark.parametrize("device_type,entity_setting,has_speed", [
+        (ControllerType.UIS_69_PRO, EntityConfigValue.ALL, True),
+        (ControllerType.STANDALONE_FAN_TWT6, EntityConfigValue.SENSORS_ONLY, True),
+        (ControllerType.STANDALONE_FAN_TWT6, EntityConfigValue.ALL, False),
+    ])
+    async def test_twt6_speed_excluded_when_not_applicable(self, setup, device_type, entity_setting, has_speed):
+        self.setup_twt6(setup)
+        setup.service.data.controller_properties[str(DEVICE_ID)][ControllerPropertyKey.DEVICE_TYPE] = device_type
+        setup.config_entry.data[ConfigurationKey.ENTITIES][str(DEVICE_ID)]["controller"] = entity_setting
+        if not has_speed:
+            del setup.service.data.device_controls[(str(DEVICE_ID), 0)][DeviceControlKey.SPEAK]
+        await async_setup_entry(setup.hass, setup.config_entry, setup.entities.add_entities_callback)
+        assert not any(
+            entity.unique_id == f"{DOMAIN}_{MAC_ADDR}_{DeviceControlKey.SPEAK}"
+            for entity in setup.entities.added_entities
+        )
+
     async def test_async_setup_all_sensors_created(self, setup):
         """All sensors created"""
         test_objects: ACTestObjects = setup

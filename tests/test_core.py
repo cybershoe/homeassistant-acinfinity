@@ -722,6 +722,50 @@ class TestACInfinity:
 
         mock_client.update_device_controls.assert_called_with(str(DEVICE_ID), 1, {DeviceControlKey.AT_TYPE: 2})
 
+    async def test_twt6_speed_write_leaves_cache_unchanged_until_poll(self, mock_client):
+        properties = deepcopy(CONTROLLER_PROPERTIES)
+        properties[ControllerPropertyKey.DEVICE_TYPE] = ControllerType.STANDALONE_FAN_TWT6
+        properties[ControllerPropertyKey.DEVICE_INFO][ControllerPropertyKey.PORTS] = []
+        controller = ACInfinityController(properties)
+        service = ACInfinityService(mock_client, ACInfinityData())
+        service.data.controller_properties[str(DEVICE_ID)] = properties
+        service.data.device_controls[(str(DEVICE_ID), 0)] = {DeviceControlKey.SPEAK: 3}
+
+        await service.update_twt6_speed(controller, 7)
+
+        mock_client.update_twt6_speed.assert_awaited_once_with(str(DEVICE_ID), 7)
+        assert service.data.device_controls[(str(DEVICE_ID), 0)][DeviceControlKey.SPEAK] == 3
+        mock_client.update_device_controls.assert_not_awaited()
+
+    async def test_twt6_speed_write_failure_does_not_change_cache(self, mock_client):
+        properties = deepcopy(CONTROLLER_PROPERTIES)
+        properties[ControllerPropertyKey.DEVICE_TYPE] = ControllerType.STANDALONE_FAN_TWT6
+        controller = ACInfinityController(properties)
+        service = ACInfinityService(mock_client, ACInfinityData())
+        service.data.controller_properties[str(DEVICE_ID)] = properties
+        service.data.device_controls[(str(DEVICE_ID), 0)] = {DeviceControlKey.SPEAK: 3}
+        mock_client.update_twt6_speed.side_effect = ValueError("write failed")
+
+        with pytest.raises(ValueError, match="write failed"):
+            await service.update_twt6_speed(controller, 7)
+        assert service.data.device_controls[(str(DEVICE_ID), 0)][DeviceControlKey.SPEAK] == 3
+
+    @pytest.mark.parametrize("device_type,speed", [
+        (ControllerType.UIS_69_PRO, 7),
+        (ControllerType.STANDALONE_FAN_TWT6, 0),
+        (ControllerType.STANDALONE_FAN_TWT6, 11),
+    ])
+    async def test_twt6_speed_write_rejects_other_devices_and_invalid_values(self, mock_client, device_type, speed):
+        properties = deepcopy(CONTROLLER_PROPERTIES)
+        properties[ControllerPropertyKey.DEVICE_TYPE] = device_type
+        controller = ACInfinityController(properties)
+        service = ACInfinityService(mock_client, ACInfinityData())
+        service.data.controller_properties[str(DEVICE_ID)] = properties
+
+        with pytest.raises(ValueError):
+            await service.update_twt6_speed(controller, speed)
+        mock_client.update_twt6_speed.assert_not_awaited()
+
     async def test_update_port_controls(self, mock_client):
         future: Future = asyncio.Future()
         future.set_result(None)

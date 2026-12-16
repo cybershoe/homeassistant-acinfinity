@@ -111,6 +111,9 @@
       }
     },
     "number": {
+      "fan_speed": {
+        "name": "Fan Speed"
+      },
       "on_power": {
         "name": "On Power"
       },

@@ -721,6 +721,18 @@ class ACInfinityService:
         """
         await self.update_controller_settings(controller, {setting_key: new_value})
 
+    async def update_twt6_speed(self, controller: ACInfinityController, speed: int):
+        """Send the standalone TWT6 speed without modifying other controls."""
+        if self.get_controller_property(controller.controller_id, ControllerPropertyKey.DEVICE_TYPE) != ControllerType.STANDALONE_FAN_TWT6:
+            raise ValueError("TWT6 speed control requires a TWT6 device")
+        if speed not in range(1, 11):
+            raise ValueError("TWT6 speed must be an integer from 1 to 10")
+        async with self._update_lock:
+            await self._execute_with_retry(
+                lambda: self.client.update_twt6_speed(controller.controller_id, speed),
+                "update TWT6 speed",
+            )
+
     async def update_controller_settings(
         self, controller: ACInfinityController, key_values: dict[str, int]
     ):
